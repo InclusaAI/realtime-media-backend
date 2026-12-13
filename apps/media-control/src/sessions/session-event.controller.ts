@@ -5,6 +5,7 @@ import { EgressService } from "../egress/egress.service";
 import {
   SessionCreatedEvent,
   SessionEndedEvent,
+  Topics,
   isValidSessionId,
   sessionTopics,
 } from "../contracts/kafka-events";
@@ -61,8 +62,13 @@ export class SessionEventController {
 
     // Provision this session's topics before anything publishes to them.
     // Managed brokers have auto-creation off, so skipping this would make every
-    // later emit() fail with UNKNOWN_TOPIC_OR_PARTITION.
-    await this.kafkaAdmin.ensureTopics(sessionTopics(roomName));
+    // later emit() fail with UNKNOWN_TOPIC_OR_PARTITION. recording.completed is
+    // a global business topic (consumed by session-service), provisioned here
+    // once alongside the per-session topics; ensureTopics is idempotent.
+    await this.kafkaAdmin.ensureTopics([
+      ...sessionTopics(roomName),
+      Topics.recordingCompleted,
+    ]);
 
     // Pre-warm: start media tap (audio + video) for this room
     // This ensures we're ready when participants start publishing

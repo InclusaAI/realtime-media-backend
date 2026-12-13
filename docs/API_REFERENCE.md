@@ -621,7 +621,191 @@ socket.on("disconnect", () => {
 
 ---
 
-## 10. Support & Documentation
+## 11. Media Access — LiveKit Room Token
+
+### 11.1 Issue a role-aware token
+
+**Endpoint:** `POST /api/sessions/{sessionId}/token`
+
+Complements the WebSocket `join-room` flow. Fetch a token before opening WebRTC
+in the Studio (`/live-sessions/[sessionId]/studio`) or Public Display
+(`/live-sessions/[sessionId]/display`) routes.
+
+**Request body:**
+
+```json
+{
+  "participantIdentity": "participant-user-123",
+  "participantName": "Ada Lovelace",
+  "role": "host"
+}
+```
+
+`role` is one of `host`, `co-presenter`, `moderator`, `audience`,
+`public_display`.
+
+**Response (201 Created):**
+
+```json
+{
+  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "livekitUrl": "wss://realtime-media-backend.onrender.com",
+  "roomName": "project-kickoff-meeting"
+}
+```
+
+**Errors:** `400` invalid role/body, `404` session not found.
+
+### 11.2 Participant role → SFU grants
+
+| Role | canPublish | canSubscribe | canPublishData | hidden |
+| :--- | :--- | :--- | :--- | :--- |
+| `host` | ✅ | ✅ | ✅ | ❌ |
+| `co-presenter` | ✅ | ✅ | ✅ | ❌ |
+| `moderator` | ✅ | ✅ | ✅ | ❌ |
+| `audience` | ❌ | ✅ | ✅ | ❌ |
+| `public_display` | ❌ | ✅ | ❌ | ✅ |
+
+- **Host / co-presenter / invited speaker** may publish camera, microphone and
+  screen share simultaneously.
+- **Moderator** may publish and uses data messages for moderation controls
+  (raised hands, mute requests, waiting-room admission). Clients are never
+  granted `roomAdmin`; moderation remains server-authoritative.
+- **Audience** is listen/watch-only, with data access for raise-hand / unmute
+  requests.
+- **public_display** is a hidden, read-only subscriber for a secondary
+  projector or standalone room PC. It receives the presenter's HD video and
+  screen-share tracks directly from the SFU and does not consume an interactive
+  audience seat.
+
+---
+
+## 12. Recording & Egress Controls
+
+### 12.1 Start recording
+
+**Endpoint:** `POST /api/sessions/{sessionId}/recording/start`
+
+**Body:** `{ "resolution": "720p" | "1080p" | "4K", "localBackup"?: boolean }`
+
+**Response (201):**
+
+```json
+{
+  "status": "success",
+  "data": {
+    "sessionId": "project-kickoff-meeting",
+    "egressId": "EG_ABC123",
+    "egressStatus": "active",
+    "resolution": "1080p",
+    "localBackup": false,
+    "startedAt": "2025-01-15T10:30:00.000Z"
+  }
+}
+```
+
+Only one recording may run per session; a second start returns `409`.
+
+### 12.2 Stop recording
+
+**Endpoint:** `POST /api/sessions/{sessionId}/recording/stop`
+
+Stops the egress and emits `recording.completed` on Kafka. The session-service
+updates the presenter dashboard's **Recent Recordings** from that event.
+
+**Response (201):**
+
+```json
+{
+  "status": "success",
+  "message": "Recording for session project-kickoff-meeting stopped",
+  "data": {
+    "sessionId": "project-kickoff-meeting",
+    "egressId": "EG_ABC123",
+    "resolution": "1080p",
+    "localBackup": false,
+    "startedAt": "2025-01-15T10:30:00.000Z",
+    "completedAt": "2025-01-15T11:05:00.000Z",
+    "durationMs": 2100000,
+    "status": "completed"
+  }
+}
+```
+
+`404` when no recording is active.
+
+### 12.3 Start RTMP destination
+
+**Endpoint:** `POST /api/sessions/{sessionId}/egress/rtmp`
+
+**Body:**
+
+```json
+{
+  "platform": "youtube",
+  "rtmpUrl": "rtmp://a.rtmp.youtube.com/live2",
+  "streamKey": "abcd-1234-wxyz-5678"
+}
+```
+
+`platform` is `youtube`, `linkedin`, `facebook`, `twitch` or `custom`. The
+stream key is joined to the base URL server-side and is never echoed back.
+
+**Response (201):**
+
+```json
+{
+  "status": "success",
+  "data": {
+    "sessionId": "project-kickoff-meeting",
+    "egressId": "EG_RTMP_123",
+    "egressStatus": "active",
+    "platform": "youtube",
+    "rtmpUrl": "rtmp://a.rtmp.youtube.com/live2",
+    "startedAt": "2025-01-15T10:30:00.000Z"
+  }
+}
+```
+
+### 12.4 Stop RTMP destination
+
+**Endpoint:** `DELETE /api/sessions/{sessionId}/egress/rtmp/{egressId}`
+
+**Response (200):**
+
+```json
+{
+  "status": "success",
+  "message": "RTMP egress EG_RTMP_123 stopped",
+  "data": { "sessionId": "project-kickoff-meeting", "egressId": "EG_RTMP_123", "egressStatus": "stopped" }
+}
+```
+
+`404` when the egress id is unknown or belongs to another session.
+
+---
+
+## 13. Network Pre-flight Check
+
+**Endpoint:** `GET /api/network-check`
+
+Backs the Studio **Network Health** indicator and the Requirements &
+Checklist internet recommendation. Clients measure their own round trip by
+echoing `serverTimeMs`; bandwidth guidance is published, not measured.
+
+```json
+{
+  "status": "ok",
+  "serverTimeMs": 1705315800000,
+  "timestamp": "2025-01-15T10:30:00.000Z",
+  "minimumRecommendedMbps": 5,
+  "message": "Measure round trip by echoing serverTimeMs. Minimum 5 Mbps recommended."
+}
+```
+
+---
+
+## 14. Support & Documentation
 
 - Full Setup Guide: [SETUP_GUIDE.md](./SETUP_GUIDE.md)
 - Task List: [TASKS.md](./TASKS.md)

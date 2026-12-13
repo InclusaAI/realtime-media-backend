@@ -14,6 +14,7 @@ import { IsString, IsNotEmpty, IsNumber, IsUrl, IsOptional, IsIn, validateSync }
 import { plainToClass } from 'class-transformer';
 import { SessionsModule } from './sessions/sessions.module';
 import { SignalingModule } from "./signaling/signaling.module";
+import { MediaControlsModule } from "./media-controls/media-controls.module";
 
 class EnvironmentVariables {
   @IsString()
@@ -158,6 +159,7 @@ function validate(config: Record<string, unknown>) {
     HealthCheckModule,
     SessionsModule,
     SignalingModule,
+    MediaControlsModule,
   ],
   controllers: [MediaControlController],
   providers: [MediaControlService],

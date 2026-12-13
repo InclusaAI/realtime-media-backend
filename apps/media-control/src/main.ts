@@ -62,6 +62,9 @@ async function bootstrap() {
     .addTag("Health", "Service health and readiness")
     .addTag("Sessions", "Media session management REST endpoints")
     .addTag("Egress", "Media egress WebSocket protocol documentation")
+    .addTag("Media Access", "Role-aware LiveKit room token issuance")
+    .addTag("Recording & Egress", "Cloud recording and RTMP stream controls")
+    .addTag("Network", "Pre-flight network connectivity check")
     .addBearerAuth(
       { type: "http", scheme: "bearer", bearerFormat: "JWT" },
       "JWT",

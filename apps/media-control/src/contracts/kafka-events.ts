@@ -101,6 +101,27 @@ export interface ParticipantEvent {
 }
 
 /**
+ * `recording.completed` — published by the recording egress controls when a
+ * cloud recording is stopped. Consumed by platform-backend session-service to
+ * populate the presenter dashboard's "Recent Recordings" list.
+ *
+ * Uses camelCase (like the session lifecycle events) because it is a business
+ * event for session-service, not a media firehose event for ai-services.
+ */
+export interface RecordingCompletedEvent {
+  sessionId: string;
+  egressId: string;
+  resolution: '720p' | '1080p' | '4K';
+  localBackup: boolean;
+  startedAt: string;
+  completedAt: string;
+  durationMs: number;
+  status: 'completed';
+  /** Populated once the egress output is uploaded; may be absent initially. */
+  recordingUrl?: string;
+}
+
+/**
  * `media.session.<id>.audio.metadata` — internal topic from MediaTapAgent.
  * Not consumed by ai-services; used for internal track lifecycle tracking.
  */
@@ -148,6 +169,8 @@ export const Topics = {
   // Platform-backend session lifecycle events (inbound)
   sessionCreated: 'session.created' as const,
   sessionEnded: 'session.ended' as const,
+  // Presenter dashboard: published on recording stop (outbound)
+  recordingCompleted: 'recording.completed' as const,
 } as const;
 
 /**
@@ -244,6 +267,36 @@ export function validateVideoFrame(
   }
   if (typeof payload.timestamp_ms !== 'number') {
     throw new Error('VideoFrameEvent.timestamp_ms must be a number');
+  }
+}
+
+/**
+ * Validate a RecordingCompletedEvent payload at runtime.
+ */
+export function validateRecordingCompleted(
+  payload: Record<string, unknown>,
+): void {
+  const required = [
+    'sessionId',
+    'egressId',
+    'resolution',
+    'startedAt',
+    'completedAt',
+    'durationMs',
+    'status',
+  ] as const;
+  for (const field of required) {
+    if (payload[field] === undefined || payload[field] === null) {
+      throw new Error(`RecordingCompletedEvent missing required field: ${field}`);
+    }
+  }
+  if (payload.status !== 'completed') {
+    throw new Error(
+      `RecordingCompletedEvent.status must be "completed", got "${payload.status}"`,
+    );
+  }
+  if (typeof payload.durationMs !== 'number') {
+    throw new Error('RecordingCompletedEvent.durationMs must be a number');
   }
 }
 

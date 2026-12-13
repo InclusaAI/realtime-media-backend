@@ -82,6 +82,33 @@ export class KafkaEventsDocsController {
             durationMs: "number — session duration in milliseconds",
           },
         },
+        "recording.completed": {
+          description:
+            "Published by EgressControlService when POST /api/sessions/{id}/recording/stop is called. " +
+            "Consumed by platform-backend session-service to update the presenter dashboard Recent Recordings list.",
+          destination: "platform-backend (session-service)",
+          payload: {
+            sessionId: "string — media session id / LiveKit room name",
+            egressId: "string — LiveKit egress id",
+            resolution: "string — '720p' | '1080p' | '4K'",
+            localBackup: "boolean — whether a local copy was requested",
+            startedAt: "string — ISO 8601 start timestamp",
+            completedAt: "string — ISO 8601 stop timestamp",
+            durationMs: "number — recording duration in milliseconds",
+            status: "string — 'completed'",
+            recordingUrl: "string — optional URL once the output is uploaded",
+          },
+          example: {
+            sessionId: "project-kickoff-meeting",
+            egressId: "EG_ABC123",
+            resolution: "1080p",
+            localBackup: false,
+            startedAt: "2025-01-15T10:30:00.000Z",
+            completedAt: "2025-01-15T11:05:00.000Z",
+            durationMs: 2100000,
+            status: "completed",
+          },
+        },
         "media.session.{roomName}.participant.joined": {
           description:
             "Published by SignalingGateway when a participant joins a room via WebSocket. " +
