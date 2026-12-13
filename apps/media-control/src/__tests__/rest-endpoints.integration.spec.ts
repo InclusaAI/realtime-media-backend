@@ -173,6 +173,180 @@ describe('REST Integration — All Endpoints', () => {
     });
   });
 
+  // ──────────── Role-aware token ────────────
+
+  async function createNamedSession(sessionId: string) {
+    return api('POST', '/api/sessions', {
+      sessionId,
+      initiatorId: 'integration-user',
+      mode: 'SPEECH',
+    });
+  }
+
+  describe('POST /api/sessions/:sessionId/token', () => {
+    it('issues a token with livekitUrl and roomName for a valid role', async () => {
+      await createNamedSession('token-test-session');
+      const { status, json } = await api(
+        'POST',
+        '/api/sessions/token-test-session/token',
+        {
+          participantIdentity: 'user-123',
+          participantName: 'Test User',
+          role: 'co-presenter',
+        },
+      );
+      expect(status).toBe(201);
+      expect(json.token).toBeDefined();
+      expect(json.livekitUrl).toBeDefined();
+      expect(json.roomName).toBe('token-test-session');
+    });
+
+    it('accepts the public_display role', async () => {
+      const { status } = await api(
+        'POST',
+        '/api/sessions/token-test-session/token',
+        {
+          participantIdentity: 'display-1',
+          participantName: 'Room Display',
+          role: 'public_display',
+        },
+      );
+      expect(status).toBe(201);
+    });
+
+    it('rejects an unknown role', async () => {
+      const { status } = await api(
+        'POST',
+        '/api/sessions/token-test-session/token',
+        {
+          participantIdentity: 'user-123',
+          participantName: 'Test User',
+          role: 'super-admin',
+        },
+      );
+      expect(status).toBe(400);
+    });
+
+    it('returns 404 for a nonexistent session', async () => {
+      const { status } = await api(
+        'POST',
+        '/api/sessions/does-not-exist/token',
+        {
+          participantIdentity: 'user-123',
+          participantName: 'Test User',
+          role: 'audience',
+        },
+      );
+      expect(status).toBe(404);
+    });
+  });
+
+  // ──────────── Recording & RTMP ────────────
+
+  describe('Recording and RTMP controls', () => {
+    beforeAll(async () => {
+      await createNamedSession('egress-test-session');
+    });
+
+    it('starts a recording at 1080p', async () => {
+      const { status, json } = await api(
+        'POST',
+        '/api/sessions/egress-test-session/recording/start',
+        { resolution: '1080p', localBackup: false },
+      );
+      expect(status).toBe(201);
+      expect(json.data.egressId).toBeDefined();
+      expect(json.data.resolution).toBe('1080p');
+    });
+
+    it('rejects a duplicate recording', async () => {
+      const { status } = await api(
+        'POST',
+        '/api/sessions/egress-test-session/recording/start',
+        { resolution: '720p' },
+      );
+      expect(status).toBe(409);
+    });
+
+    it('rejects an invalid resolution', async () => {
+      const { status } = await api(
+        'POST',
+        '/api/sessions/token-test-session/recording/start',
+        { resolution: '480p' },
+      );
+      expect(status).toBe(400);
+    });
+
+    it('stops the recording', async () => {
+      const { status, json } = await api(
+        'POST',
+        '/api/sessions/egress-test-session/recording/stop',
+      );
+      expect(status).toBe(201);
+      expect(json.data.status).toBe('completed');
+    });
+
+    it('returns 404 when stopping a recording that is not active', async () => {
+      const { status } = await api(
+        'POST',
+        '/api/sessions/egress-test-session/recording/stop',
+      );
+      expect(status).toBe(404);
+    });
+
+    it('starts an RTMP destination and hides the stream key', async () => {
+      const { status, json } = await api(
+        'POST',
+        '/api/sessions/egress-test-session/egress/rtmp',
+        {
+          platform: 'youtube',
+          rtmpUrl: 'rtmp://a.rtmp.youtube.com/live2',
+          streamKey: 'super-secret-key',
+        },
+      );
+      expect(status).toBe(201);
+      expect(json.data.egressId).toBeDefined();
+      expect(JSON.stringify(json)).not.toContain('super-secret-key');
+    });
+
+    it('stops the RTMP destination', async () => {
+      const started = await api(
+        'POST',
+        '/api/sessions/egress-test-session/egress/rtmp',
+        {
+          platform: 'custom',
+          rtmpUrl: 'rtmp://ingest.example.com/live',
+          streamKey: 'key-two',
+        },
+      );
+      const { status } = await api(
+        'DELETE',
+        `/api/sessions/egress-test-session/egress/rtmp/${started.json.data.egressId}`,
+      );
+      expect(status).toBe(200);
+    });
+
+    it('returns 404 for an unknown RTMP egress', async () => {
+      const { status } = await api(
+        'DELETE',
+        '/api/sessions/egress-test-session/egress/rtmp/EG_UNKNOWN',
+      );
+      expect(status).toBe(404);
+    });
+  });
+
+  // ──────────── Network check ───────────────
+
+  describe('GET /api/network-check', () => {
+    it('returns server time and the 5 Mbps recommendation', async () => {
+      const { status, json } = await api('GET', '/api/network-check');
+      expect(status).toBe(200);
+      expect(json.status).toBe('ok');
+      expect(typeof json.serverTimeMs).toBe('number');
+      expect(json.minimumRecommendedMbps).toBe(5);
+    });
+  });
+
   describe('DELETE /api/sessions/:sessionId', () => {
     it('ends an existing session', async () => {
       const { status, json } = await api('DELETE', `/api/sessions/${createdSessionId}`);

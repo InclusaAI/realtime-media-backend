@@ -71,3 +71,28 @@ Same baseline as all services (type checking, tests, health checks, tracing, gra
 - **SFU → LiveKit.** Self-hosting mediasoup means also maintaining SFU infra, TURN servers, and scaling logic on top of everything else on this roadmap. LiveKit gets to a working demo in weeks and has built-in recording hooks (feeds directly into the recording decision below). The `SfuAdapter` interface stays in place so this isn't a one-way door — migrate later only if LiveKit Cloud cost becomes a real problem at scale. See ADR-0001.
 - **Video frame sampling rate → start at 15fps** for sign-recognition input. Full 30/60fps into Kafka is unnecessary bandwidth; MediaPipe-based sign recognition pipelines are commonly built around ~15fps. Treat this as a starting point, not a fixed constraint — let the `ai-services` sign-recognition team push it higher only if real accuracy numbers demand it. See ADR-0007.
 - **Recording capture ownership → `recording-service` inside `platform-support`.** This repo (`realtime-media-backend`) publishes raw media and stays out of assembly/storage logic. `recording-service` subscribes to the same Kafka topics `fanout-service` reads (`ai.transcript.segment`, `ai.avatar.pose.frame`, etc.) plus this repo's raw media, and assembles synchronized recordings + handles export formats (MP4/PDF/DOCX/SRT/JSON per PRD Section 13). See ADR-0006.
+
+## 10. Studio / Control Room control plane
+
+The Live Session Studio and Control Room need a few control-plane endpoints in
+addition to the existing session/signaling APIs (see `API_REFERENCE.md` §11–13):
+
+- `POST /api/sessions/{id}/token` — role-aware LiveKit token for Studio,
+  moderator and Public Display routes. Roles map to SFU grants in
+  `sfu-adapter/interfaces/participant-role.ts`. `public_display` is a hidden,
+  read-only subscriber so a secondary projector can receive presenter HD +
+  screen-share tracks without an audience seat.
+- `POST /api/sessions/{id}/recording/start` / `.../recording/stop` — start/stop
+  a LiveKit room-composite recording. *This is the LiveKit capture control
+  only*: this repo does not assemble or export the final recording. Stop emits
+  `recording.completed` on Kafka for `session-service` (dashboard Recent
+  Recordings) and, downstream, `recording-service`.
+- `POST /api/sessions/{id}/egress/rtmp` and
+  `DELETE /api/sessions/{id}/egress/rtmp/{egressId}` — external RTMP social
+  simulcast destinations (YouTube, LinkedIn, Facebook, Twitch, custom).
+- `GET /api/network-check` — pre-flight ping / 5 Mbps guidance for the Studio
+  Network Health indicator.
+
+These live in `media-controls/` and depend on `SessionsModule` (existence
+checks) and `SfuAdapterModule` (LiveKit operations) without introducing an
+import cycle with `EgressModule`.
